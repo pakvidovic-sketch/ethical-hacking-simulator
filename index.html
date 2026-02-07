@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="UTF-8">
+<title>Ethical Hacking Simulator – ULTRA</title>
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;color:#00ff66;font-family:monospace}
+#layout{display:flex;height:100vh}
+#terminal{width:68%;padding:16px;overflow-y:auto;border-right:1px solid #003322}
+#library{width:32%;padding:12px;background:#050505;overflow-y:auto}
+input{background:black;color:#00ff66;border:none;outline:none;width:100%;font-family:monospace}
+.prompt{color:#00ffaa}
+.system{color:#00ffaa}
+.warn{color:#ffaa00}
+.error{color:#ff5555}
+.success{color:#55ff99}
+.command{margin-bottom:12px;font-size:13px}
+.command span{color:#ffaa00;font-weight:bold}
+</style>
+</head>
+
+<body>
+<div id="layout">
+<div id="terminal"></div>
+<div id="library">
+<h3>📚 Hacker Knowledge Library</h3>
+<input id="search" placeholder="Search term, command, concept...">
+<div id="list"></div>
+</div>
+</div>
+
+<script>
+/* =========================================================
+   CORE STATE
+========================================================= */
+let state={
+ level:1,
+ cwd:"/",
+ firewall:false,
+ ids:false,
+ encrypted:false,
+ root:false,
+ logs:true,
+ proxy:false,
+ detected:false
+};
+
+let flags={};
+
+/* =========================================================
+   DIFFICULTY PROFILES
+========================================================= */
+const DIFFICULTY={
+ easy:{firewall:false,ids:false},
+ medium:{firewall:true,ids:false},
+ hard:{firewall:true,ids:true},
+ insane:{firewall:true,ids:true,encrypted:true}
+};
+
+/* =========================================================
+   LEVEL GENERATOR
+========================================================= */
+function generateLevel(l){
+ // Po 10. levelu ni več easy
+ let diff =
+  l <= 10 ? "easy" :
+  l < 50 ? "medium" :
+  l < 90 ? "hard" :
+  "insane";
+
+ let type =
+  l%4===0?"recon":
+  l%4===1?"exploit":
+  l%4===2?"privilege":
+  "stealth";
+
+ return {
+  id:l,
+  difficulty:diff,
+  type:type,
+  goal:
+   type==="recon"?"Discover services":
+   type==="exploit"?"Gain access":
+   type==="privilege"?"Become root":
+   "Remove traces",
+
+  setup(){
+   flags={scanned:false,access:false};
+   Object.assign(state,DIFFICULTY[diff]);
+   state.root=false;
+   state.logs=true;
+   state.detected=false;
+   state.proxy=false;
+  },
+
+  condition(){
+   if(type==="recon") return flags.scanned;
+   if(type==="exploit") return flags.access;
+   if(type==="privilege") return state.root;
+   return !state.logs && !state.detected;
+  }
+ };
+}
+
+/* =========================================================
+   TERMINAL ENGINE
+========================================================= */
+const terminal=document.getElementById("terminal");
+
+function print(t,c=""){
+ let d=document.createElement("div");
+ d.textContent=t;
+ if(c)d.className=c;
+ terminal.appendChild(d);
+ terminal.scrollTop=terminal.scrollHeight;
+}
+
+function inputLine(){
+ let line=document.createElement("div");
+ let p=document.createElement("span");
+ p.className="prompt";
+ p.textContent=`user@sim:${state.cwd}$ `;
+ let i=document.createElement("input");
+
+ i.onkeydown=e=>{
+  if(e.key==="Enter"){
+   let v=i.value.trim();
+   line.removeChild(i);
+   print(p.textContent+v);
+   run(v);
+   inputLine();
+  }
+ };
+
+ line.appendChild(p);
+ line.appendChild(i);
+ terminal.appendChild(line);
+ i.focus();
+}
+
+/* =========================================================
+   COMMANDS
+========================================================= */
+const commands={
+
+ scan(){
+  flags.scanned=true;
+  return "Scan finished → ports: 22,80,443";
+ },
+
+ exploit(){
+  if(state.firewall){
+   state.firewall=false;
+   return "Firewall bypassed";
+  }
+  flags.access=true;
+  return "Access gained";
+ },
+
+ bruteforce(){
+  flags.access=true;
+  state.detected=true;
+  return "Password cracked (IDS ALERT)";
+ },
+
+ metasploit(){
+  if(!flags.access)return"No session";
+  state.root=true;
+  return "Root shell opened";
+ },
+
+ proxy(){
+  state.proxy=true;
+  state.detected=false;
+  return "Proxy active";
+ },
+
+ wipe(){
+  if(!state.root)return"Permission denied";
+  state.logs=false;
+  return "Logs wiped";
+ },
+
+ status(){
+  return JSON.stringify(state,null,2);
+ },
+
+ clear(){
+  terminal.innerHTML="";
+  return"";
+ }
+};
+
+function run(cmd){
+ let c=cmd.split(" ")[0];
+ if(!commands[c]){
+  state.detected=true;
+  print("Unknown command","error");
+  return;
+ }
+ let r=commands[c]();
+ if(r)print(r,"system");
+ checkLevel();
+}
+
+/* =========================================================
+   LEVEL FLOW
+========================================================= */
+let currentLevel;
+
+function startLevel(){
+ currentLevel=generateLevel(state.level);
+ currentLevel.setup();
+ print("");
+ print(`=== LEVEL ${state.level} ===`,"system");
+ print(`Difficulty: ${currentLevel.difficulty}`,"warn");
+ print(`Type: ${currentLevel.type}`,"warn");
+ print(`Goal: ${currentLevel.goal}`,"warn");
+}
+
+function checkLevel(){
+ if(currentLevel.condition()){
+  print("✔ LEVEL COMPLETE","success");
+  state.level++;
+  setTimeout(startLevel,700);
+ }
+}
+
+/* =========================================================
+   MASSIVE KNOWLEDGE LIBRARY
+========================================================= */
+const LIBRARY=[
+{name:"scan",desc:"Network reconnaissance. Discovers open ports and services."},
+{name:"reconnaissance",desc:"Information gathering phase before exploitation."},
+{name:"nmap",desc:"Network scanner used for recon."},
+{name:"exploit",desc:"Code that abuses a vulnerability."},
+{name:"payload",desc:"Code executed after successful exploit."},
+{name:"bruteforce",desc:"Tries many passwords automatically."},
+{name:"dictionary attack",desc:"Password attack using wordlists."},
+{name:"IDS",desc:"Intrusion Detection System."},
+{name:"IPS",desc:"Intrusion Prevention System."},
+{name:"firewall",desc:"Blocks unauthorized network traffic."},
+{name:"proxy",desc:"Intermediary server that hides origin."},
+{name:"tor",desc:"Anonymity network."},
+{name:"root",desc:"Highest system privilege."},
+{name:"privilege escalation",desc:"Gaining higher permissions."},
+{name:"kernel exploit",desc:"Targets OS kernel vulnerabilities."},
+{name:"buffer overflow",desc:"Memory corruption vulnerability."},
+{name:"SQL injection",desc:"Injecting SQL into queries."},
+{name:"XSS",desc:"Cross-site scripting attack."},
+{name:"CSRF",desc:"Cross-site request forgery."},
+{name:"hash",desc:"One-way cryptographic function."},
+{name:"rainbow table",desc:"Precomputed hash lookup table."},
+{name:"encryption",desc:"Protects data confidentiality."},
+{name:"AES",desc:"Symmetric encryption algorithm."},
+{name:"RSA",desc:"Asymmetric encryption algorithm."},
+{name:"log wiping",desc:"Removing forensic traces."},
+{name:"forensics",desc:"Investigation of digital evidence."},
+{name:"sandbox",desc:"Isolated execution environment."},
+{name:"virtual machine",desc:"Emulated computer system."},
+{name:"pivoting",desc:"Using compromised host to attack others."},
+{name:"lateral movement",desc:"Moving inside a network."},
+{name:"zero-day",desc:"Unknown vulnerability."},
+{name:"backdoor",desc:"Hidden access mechanism."},
+{name:"C2",desc:"Command and control server."},
+{name:"malware",desc:"Malicious software."},
+{name:"ransomware",desc:"Encrypts data for ransom."},
+{name:"phishing",desc:"Social engineering attack."},
+{name:"social engineering",desc:"Psychological manipulation."}
+];
+
+const list=document.getElementById("list");
+
+function renderLibrary(f=""){
+ list.innerHTML="";
+ LIBRARY.filter(x=>
+  x.name.toLowerCase().includes(f.toLowerCase()) ||
+  x.desc.toLowerCase().includes(f.toLowerCase())
+ ).forEach(x=>{
+  let d=document.createElement("div");
+  d.className="command";
+  d.innerHTML=`<span>${x.name}</span><br>${x.desc}`;
+  list.appendChild(d);
+ });
+}
+document.getElementById("search").oninput=e=>renderLibrary(e.target.value);
+renderLibrary();
+
+/* =========================================================
+   START
+========================================================= */
+print("ETHICAL HACKING SIMULATOR – ULTRA","system");
+print("Educational simulation only","warn");
+startLevel();
+inputLine();
+</script>
+</body>
+</html>
